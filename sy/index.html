@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Synapse — Experience</title>
+  <meta name="description" content="Synapse: a premium interactive scroll-driven 3D animation experience." />
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html {
+      /* Total scroll height = canvas height × scroll multiplier.
+         We want ~240 frames at a comfortable pace, so give generous scroll room. */
+      height: 100%;
+    }
+
+    body {
+      background: #000;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* ── Scroll container ───────────────────────────────── */
+    #scroll-container {
+      /* Tall enough so scrolling covers all 240 frames smoothly.
+         800vh means at 100% scroll you've covered the whole sequence. */
+      height: 800vh;
+      position: relative;
+    }
+
+    /* ── Sticky canvas wrapper ──────────────────────────── */
+    #sticky-wrap {
+      position: sticky;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Canvas (full-screen) ───────────────────────────── */
+    #frame-canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* ── About Section ──────────────────────────────────── */
+    .about-section {
+      width: 100%;
+      min-height: 100vh;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 100px 40px;
+      position: relative;
+      z-index: 10;
+    }
+    .about-content {
+      max-width: 680px;
+      text-align: center;
+    }
+    .about-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      margin-bottom: 24px;
+      color: rgba(232,237,245, 0.9);
+    }
+    .about-desc {
+      font-size: 15px;
+      font-weight: 300;
+      line-height: 1.8;
+      color: rgba(232,237,245, 0.5);
+      margin-bottom: 48px;
+    }
+    .register-btn {
+      display: inline-block;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #000;
+      background: linear-gradient(135deg, rgba(140,170,220,1), rgba(94,203,200,1));
+      border: none;
+      border-radius: 4px;
+      padding: 16px 44px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 20px rgba(94,203,200,0.15);
+    }
+    .register-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px rgba(94,203,200,0.3);
+    }
+
+    /* ── Scroll hint ────────────────────────────────────── */
+    #scroll-hint {
+      position: fixed;
+      bottom: 38px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      animation: fadeInBtn 1.4s ease 1.2s forwards;
+      pointer-events: none;
+    }
+    #scroll-hint span {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: rgba(232,237,245,0.28);
+    }
+    .scroll-arrow {
+      width: 1px;
+      height: 32px;
+      background: linear-gradient(to bottom, rgba(232,237,245,0.28), transparent);
+      animation: scrollPulse 2s ease-in-out infinite;
+    }
+    @keyframes scrollPulse {
+      0%, 100% { opacity: 0.3; transform: scaleY(1); }
+      50% { opacity: 0.7; transform: scaleY(0.6); }
+    }
+
+    /* ── Loading overlay ────────────────────────────────── */
+    #loader {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      transition: opacity 0.8s ease;
+    }
+    #loader.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .loader-bar-wrap {
+      width: 200px;
+      height: 1px;
+      background: rgba(232,237,245,0.1);
+      position: relative;
+      overflow: hidden;
+    }
+    .loader-bar-fill {
+      position: absolute;
+      top: 0; left: 0;
+      height: 100%;
+      background: linear-gradient(90deg, rgba(140,170,220,0.4), rgba(140,170,220,0.9));
+      width: 0%;
+      transition: width 0.1s linear;
+    }
+    .loader-label {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 10px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: rgba(232,237,245,0.3);
+    }
+    .loader-pct {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      color: rgba(140,170,220,0.5);
+      min-width: 38px;
+      text-align: right;
+    }
+    .loader-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div id="loader">
+  <div class="loader-label">Loading Experience</div>
+  <div class="loader-row">
+    <div class="loader-bar-wrap">
+      <div class="loader-bar-fill" id="loader-fill"></div>
+    </div>
+    <div class="loader-pct" id="loader-pct">0%</div>
+  </div>
+</div>
+
+<!-- Scroll container (creates scroll height) -->
+<div id="scroll-container">
+  <div id="sticky-wrap">
+    <canvas id="frame-canvas"></canvas>
+  </div>
+</div>
+
+<!-- About Section -->
+<section class="about-section">
+  <div class="about-content">
+    <h2 class="about-title">The Neural Interface</h2>
+    <p class="about-desc">
+      Synapse is a next-generation cognitive platform that adapts to the shape of your thinking. 
+      Move beyond traditional interfaces into an environment where your mind is the only tool that matters. 
+      The experience begins here.
+    </p>
+    <a href="ac/login.html" class="register-btn">Register for Synapse</a>
+  </div>
+</section>
+
+<!-- Scroll hint -->
+<div id="scroll-hint">
+  <span>Scroll</span>
+  <div class="scroll-arrow"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ── Config ─────────────────────────────────────────── */
+  const TOTAL_FRAMES   = 240;
+  const FRAME_PATH     = 'pics/ezgif-frame-';  // e.g. pics/ezgif-frame-001.jpg
+  // Higher damping (0.2 - 0.3) makes it stick strictly to the scroll wheel rather than drifting like an autopilot video
+  const DAMPING        = 0.25;   
+  // Disabled frame-blending so it doesn't look like a fading video player, keeps frames crisp 1:1 with scroll
+  const INTERP_ENABLED = false;  
+
+  /* ── State ──────────────────────────────────────────── */
+  const images      = new Array(TOTAL_FRAMES);
+  let   loaded      = 0;
+  let   ready       = false;
+
+  // Smooth scroll position (0..1)
+  function getScrollProgress () {
+    const scrollContainer = document.getElementById('scroll-container');
+    const maxScroll = scrollContainer.offsetHeight - window.innerHeight;
+    const scrollTop = window.scrollY || document.documentElement.scrollTop;
+    
+    return maxScroll > 0 ? Math.max(0, Math.min(scrollTop / maxScroll, 1)) : 0;
+  }
+  
+  // Initialize to exact scroll position immediately so there is no start-up movement
+  let   rawProgress    = getScrollProgress();   
+  let   smoothProgress = rawProgress;           
+
+  // Frame indices
+  let   currentFrameF  = smoothProgress * (TOTAL_FRAMES - 1);
+
+  /* ── Canvas setup ───────────────────────────────────── */
+  const canvas = document.getElementById('frame-canvas');
+  const ctx    = canvas.getContext('2d', { alpha: false });
+
+  function resizeCanvas () {
+    canvas.width  = window.innerWidth;
+    canvas.height = window.innerHeight;
+    if (ready) drawFrame(currentFrameF);
+  }
+  window.addEventListener('resize', resizeCanvas, { passive: true });
+  resizeCanvas();
+
+  /* ── Frame path helper ──────────────────────────────── */
+  function frameSrc (idx) {
+    // idx is 0-based; files are 001..240
+    const n = String(idx + 1).padStart(3, '0');
+    return `${FRAME_PATH}${n}.jpg`;
+  }
+
+  /* ── Preload all frames ─────────────────────────────── */
+  const loaderFill = document.getElementById('loader-fill');
+  const loaderPct  = document.getElementById('loader-pct');
+  const loader     = document.getElementById('loader');
+
+  function onImageLoad () {
+    loaded++;
+    const pct = Math.round((loaded / TOTAL_FRAMES) * 100);
+    loaderFill.style.width = pct + '%';
+    loaderPct.textContent  = pct + '%';
+
+    if (loaded === TOTAL_FRAMES) {
+      ready = true;
+      drawFrame(0);
+      // Fade out loader
+      setTimeout(() => {
+        loader.classList.add('hidden');
+        setTimeout(() => { loader.style.display = 'none'; }, 900);
+      }, 200);
+      startLoop();
+    }
+  }
+
+  // Stagger loading in batches to avoid 240 simultaneous requests
+  const BATCH = 20;
+  function loadBatch (start) {
+    const end = Math.min(start + BATCH, TOTAL_FRAMES);
+    for (let i = start; i < end; i++) {
+      const img = new Image();
+      img.onload  = onImageLoad;
+      img.onerror = onImageLoad; // count even failures so we don't hang
+      img.src     = frameSrc(i);
+      images[i]   = img;
+    }
+    if (end < TOTAL_FRAMES) {
+      // Micro-delay so browser breathes between batches
+      setTimeout(() => loadBatch(end), 8);
+    }
+  }
+  loadBatch(0);
+
+  /* ── Draw a floating-point frame index ─────────────── */
+  function drawFrame (fIdx) {
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const iA = Math.floor(fIdx);
+    const iB = Math.min(iA + 1, TOTAL_FRAMES - 1);
+    const t  = fIdx - iA;  // 0..1 blend factor
+
+    const imgA = images[iA];
+    const imgB = images[iB];
+
+    if (!imgA || !imgA.complete) return;
+
+    // Draw base frame
+    const ratio = imgA.naturalWidth / imgA.naturalHeight;
+    const cRatio = W / H;
+
+    let sx, sy, sw, sh;
+    if (ratio > cRatio) {
+      // image wider than canvas — crop sides
+      sh = imgA.naturalHeight;
+      sw = sh * cRatio;
+      sx = (imgA.naturalWidth - sw) / 2;
+      sy = 0;
+    } else {
+      // image taller — crop top/bottom
+      sw = imgA.naturalWidth;
+      sh = sw / cRatio;
+      sx = 0;
+      sy = (imgA.naturalHeight - sh) / 2;
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.drawImage(imgA, sx, sy, sw, sh, 0, 0, W, H);
+
+    // Cross-fade to next frame when interpolating
+    if (INTERP_ENABLED && t > 0.001 && imgB && imgB.complete && iB !== iA) {
+      let sxB, syB, swB, shB;
+      const ratioB = imgB.naturalWidth / imgB.naturalHeight;
+      if (ratioB > cRatio) {
+        shB = imgB.naturalHeight;
+        swB = shB * cRatio;
+        sxB = (imgB.naturalWidth - swB) / 2;
+        syB = 0;
+      } else {
+        swB = imgB.naturalWidth;
+        shB = swB / cRatio;
+        sxB = 0;
+        syB = (imgB.naturalHeight - shB) / 2;
+      }
+      ctx.globalAlpha = t;
+      ctx.drawImage(imgB, sxB, syB, swB, shB, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* ── Scroll progress ─────────────────────────────────── */
+
+  window.addEventListener('scroll', () => {
+    rawProgress = getScrollProgress();
+  }, { passive: true });
+
+  /* ── RAF render loop ─────────────────────────────────── */
+  let   lastTime = 0;
+
+  function startLoop () {
+    function loop (ts) {
+      // Compute dt (capped to avoid huge jumps after tab switch)
+      const dt   = Math.min((ts - lastTime) / 1000, 0.1);
+      lastTime   = ts;
+
+      // Exponential lerp (frame-rate independent damping)
+      const alpha  = 1 - Math.pow(1 - DAMPING, dt * 60);
+      smoothProgress += (rawProgress - smoothProgress) * alpha;
+
+      // Map smoothed progress → frame index (0..TOTAL_FRAMES-1)
+      const newFrameF = smoothProgress * (TOTAL_FRAMES - 1);
+
+      // Only redraw if frame changed meaningfully
+      if (Math.abs(newFrameF - currentFrameF) > 0.001) {
+        currentFrameF = newFrameF;
+        drawFrame(currentFrameF);
+      }
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(ts => { lastTime = ts; requestAnimationFrame(loop); });
+  }
+
+  /* ── Hide scroll hint after first scroll ────────────── */
+  const scrollHint = document.getElementById('scroll-hint');
+  let hintHidden = false;
+  window.addEventListener('scroll', () => {
+    if (!hintHidden && window.scrollY > 40) {
+      hintHidden = true;
+      scrollHint.style.transition = 'opacity 0.6s ease';
+      scrollHint.style.opacity = '0';
+    }
+  }, { passive: true });
+
+})();
+</script>
+</body>
+</html>
